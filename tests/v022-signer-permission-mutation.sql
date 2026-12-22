@@ -1,7 +1,7 @@
 -- Disposable database only. Exercise current grants through the actual claim.
 \set ON_ERROR_STOP on
 BEGIN;
-\ir fixtures/v022-signer.sql
+\ir fixtures/signer-scoped.sql
 INSERT INTO structs.player_address(address,player_id,status)
 VALUES('permissiontarget','1-990940','approved');
 INSERT INTO structs.permission(id,object_id,player_id,val)

@@ -2,11 +2,12 @@
 -- cryptographic verification and live nonce queries belong to the worker.
 \set ON_ERROR_STOP on
 BEGIN;
-\ir fixtures/v022-signer.sql
+\ir fixtures/signer-scoped.sql
 CREATE FUNCTION pg_temp.registration_context(_address TEXT,_nonce TEXT DEFAULT '0',_player TEXT DEFAULT '1-990940')
-RETURNS JSONB LANGUAGE sql IMMUTABLE AS $$
-    SELECT jsonb_build_object('chain_id','structstestnet-111','protocol','v0.22.0','source_height','3353000',
-        'player_id',_player,'address',_address,'proof_nonce',_nonce,'registered_player_id','','timeout_height','0');
+RETURNS JSONB LANGUAGE sql STABLE AS $$
+    SELECT jsonb_build_object('chain_id',r.chain_id,'protocol',r.protocol,'source_height',r.indexed_height::text,
+        'player_id',_player,'address',_address,'proof_nonce',_nonce,'registered_player_id','','timeout_height','0')
+    FROM structs.api_readiness(ARRAY[]::text[]) r;
 $$;
 SAVEPOINT registration_cases;
 DO $$
@@ -17,7 +18,7 @@ DECLARE
     pubkey TEXT := '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798';
     signature TEXT := repeat('ab',64);
     context JSONB; bad_context JSONB; bad NUMERIC; value TEXT;
-    request signer.tx%ROWTYPE; managed JSONB; retried JSONB; before_count BIGINT;
+    request signer.tx%ROWTYPE; managed JSONB; retried JSONB; before_count BIGINT; revoke_id integer;
 BEGIN
     context := pg_temp.registration_context(address_a);
     PERFORM signer.tx_address_register('1-990940',address_a,upper(pubkey),upper(signature),16,context);
@@ -165,6 +166,7 @@ BEGIN
     UPDATE structs.permission SET val=2 WHERE id='8-queuekeya@0';
     PERFORM signer.tx_address_revoke('1-990940',address_c);
     SELECT * INTO request FROM signer.tx ORDER BY id DESC LIMIT 1;
+    revoke_id:=request.id;
     IF request.args<>jsonb_build_array(address_c) OR request.permission_requirement<>8
         OR EXISTS (SELECT 1 FROM signer.AUTHORIZED_ACCOUNTS_V022(request.id)) THEN
         RAISE EXCEPTION 'address revoke used Admin instead of Delete';
@@ -191,6 +193,21 @@ BEGIN
     UPDATE structs.permission SET val=33554431 WHERE id='8-queuekeya@0';
     IF NOT EXISTS (SELECT 1 FROM signer.AUTHORIZED_ACCOUNTS_V022(request.id) WHERE address='queuekeya') THEN
         RAISE EXCEPTION 'full-access actor could not rotate the primary';
+    END IF;
+    UPDATE structs.player_address SET player_id='1-990941' WHERE address=address_c;
+    IF EXISTS (SELECT FROM signer.AUTHORIZED_ACCOUNTS_V022(revoke_id))
+       OR EXISTS (SELECT FROM signer.AUTHORIZED_ACCOUNTS_V022(request.id)) THEN
+        RAISE EXCEPTION 'reassigned target kept its previous owner authority';
+    END IF;
+    INSERT INTO structs.permission(id,object_id,player_id,val)
+    VALUES('1-990941@1-990940','1-990941','1-990940',8);
+    IF NOT EXISTS (SELECT FROM signer.AUTHORIZED_ACCOUNTS_V022(revoke_id) WHERE address='queuekeya')
+       OR EXISTS (SELECT FROM signer.AUTHORIZED_ACCOUNTS_V022(request.id)) THEN
+        RAISE EXCEPTION 'delegated Delete must authorize revoke only';
+    END IF;
+    UPDATE structs.permission SET val=33554431 WHERE id='1-990941@1-990940';
+    IF NOT EXISTS (SELECT FROM signer.AUTHORIZED_ACCOUNTS_V022(request.id) WHERE address='queuekeya') THEN
+        RAISE EXCEPTION 'delegated full-access key could not rotate the primary';
     END IF;
     UPDATE structs.player_address SET status='revoked' WHERE address=address_c;
     IF EXISTS (SELECT 1 FROM signer.AUTHORIZED_ACCOUNTS_V022(request.id)) THEN

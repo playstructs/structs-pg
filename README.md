@@ -1,4 +1,7 @@
 # structs-pg
+
+See [the v0.24.0 schema and activation guide](docs/v0.24.0.md) for testnet block 4,796,000.
+
 **structs-pg** provides the a postgres database layer for Structs guild infrastructure
 
 Most players within the Structs ecosystem will not need to operate the code in this repository. 

@@ -1,7 +1,12 @@
 -- Disposable database only. The caller controls the transaction.
+-- A populated clone can contain signed transactions protected by the
+-- authority guard. Boundary tests scope their requests to fixture players.
+\if :{?keep_signer_history}
+\else
 DELETE FROM signer.tx;
 DELETE FROM signer.account;
 DELETE FROM signer.role;
+\endif
 DELETE FROM structs.current_block;
 DELETE FROM sync_state.sync_cursor;
 DELETE FROM structs.api_refresh_state;

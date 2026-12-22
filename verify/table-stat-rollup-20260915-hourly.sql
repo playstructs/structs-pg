@@ -32,6 +32,15 @@ BEGIN;
             RAISE EXCEPTION 'stat_rollup_snapshot cron job is not scheduled';
         END IF;
 
+        -- The indexed job rejects future buckets and resumes only at a
+        -- committed cursor. Backlogs can legitimately still be pending.
+        IF to_regclass('sync_state.report_progress') IS NOT NULL THEN
+            IF structs.stat_rollup_snapshot(v_bucket) <> 0 THEN
+                RAISE EXCEPTION 'published a future bucket';
+            END IF;
+            RETURN;
+        END IF;
+
         -- every metric whose sample table has data has backfilled history
         FOR v_metric IN SELECT m.metric,m.stat_table FROM structs.stat_rollup_metric m
             WHERE NOT EXISTS (SELECT 1 FROM structs.stat_rollup r
