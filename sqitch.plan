@@ -351,3 +351,4 @@ v024-grid-history [v024-signer-recovery schema-sync-state-20260522] 2026-12-22T1
 v024-validator-claims [v024-grid-history function-api-inventory-20261029-current-claims v024-depot-history] 2026-12-22T19:46:00Z Abstrct <josh@slow.ninja> # Keep validator history separate from current delegator positions
 v024-reactor-readiness [v024-validator-claims v024-readiness function-api-player-reactor-20261029] 2026-12-22T19:47:00Z Abstrct <josh@slow.ninja> # Read verified player reactor positions on either side of activation
 v024-device-consent [v024-reactor-readiness table-player-address-20261030-activation-instance] 2026-12-23T16:33:00Z Abstrct <josh@slow.ninja> # Accept v0.24.0 consent in pending device activations
+v024-webapp-reads [v024-device-consent v024-work] 2026-12-23T19:33:00Z Abstrct <josh@slow.ninja> # Read effective power, struct status and production slot bindings in the webapp

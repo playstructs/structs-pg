@@ -1,13 +1,19 @@
 """Verify migration ACL contracts on the labelled disposable database only."""
 import json
+import os
 from pathlib import Path
 import subprocess
 import unittest
 
 
 ROOT = Path(__file__).resolve().parents[1]
-CONTAINER = 'structs-v022-pg'
-CHANGES = ('address-permission', 'device-metadata', 'work')
+CONTAINER = os.environ.get('STRUCTS_INTEGRATION_PG', 'structs-v022-pg')
+CHANGES = {
+    'address-permission': 'role-structs-webapp-20261030-address-permission',
+    'device-metadata': 'role-structs-webapp-20261030-device-metadata',
+    'work': 'role-structs-webapp-20261030-work',
+    'production': 'v024-webapp-reads',
+}
 
 
 class WebappGrantCompatibilityTest(unittest.TestCase):
@@ -19,13 +25,13 @@ class WebappGrantCompatibilityTest(unittest.TestCase):
             raise RuntimeError('This test requires the labelled disposable integration database')
 
     def verify(self, change, superuser=False, setup='', expected=True):
-        source = (ROOT / 'verify' / ('role-structs-webapp-20261030-' + change + '.sql')).read_text()
+        source = (ROOT / 'verify' / (CHANGES[change] + '.sql')).read_text()
         # All role attributes/ACL mutations are transactional and rolled back,
         # including when a negative verification makes psql exit early.
         source = source.replace('BEGIN;', 'BEGIN;\nALTER ROLE structs_webapp ' +
             ('SUPERUSER' if superuser else 'NOSUPERUSER') + ';\n' + setup, 1)
         result = subprocess.run(['docker', 'exec', '-i', '--user', 'structs', CONTAINER,
-            'psql', '-X', '-v', 'ON_ERROR_STOP=1', '-d', 'structs'], input=source,
+            'psql', '-X', '-h', '/var/run/postgresql', '-v', 'ON_ERROR_STOP=1', '-d', 'structs'], input=source,
             capture_output=True, text=True)
         if expected:
             self.assertEqual(result.returncode, 0, result.stderr)
@@ -44,7 +50,10 @@ class WebappGrantCompatibilityTest(unittest.TestCase):
                  ('device-metadata', 'DELETE', 'structs.player_address_meta'),
                  ('device-metadata', 'INSERT', 'structs.player_address_activity'),
                  ('device-metadata', 'UPDATE', 'view.address_inventory'),
-                 ('work', 'INSERT', 'view.work'), ('work', 'UPDATE', 'structs.api_work')]
+                 ('work', 'INSERT', 'view.work'), ('work', 'UPDATE', 'structs.api_work'),
+                 ('production', 'UPDATE', 'view.grid'),
+                 ('production', 'DELETE', 'view.struct_attribute_effective'),
+                 ('production', 'UPDATE', 'structs.production_slot')]
         for superuser in (False, True):
             for change, privilege, relation in cases:
                 for grantee in ('structs_webapp', 'PUBLIC'):
@@ -53,9 +62,21 @@ class WebappGrantCompatibilityTest(unittest.TestCase):
 
     def test_legacy_superuser_cannot_hide_missing_explicit_read_grants(self):
         for change, relation in [('address-permission', 'structs.permission'),
-                                 ('device-metadata', 'structs.player_address_activity'), ('work', 'view.work')]:
+                                 ('device-metadata', 'structs.player_address_activity'), ('work', 'view.work'),
+                                 ('production', 'view.grid'), ('production', 'view.struct_attribute_effective')]:
             with self.subTest(change=change):
                 self.verify(change, True, f'REVOKE SELECT ON {relation} FROM structs_webapp;', False)
+
+    def test_production_slot_only_exposes_the_binding(self):
+        for column in ('player_id', 'kind', 'struct_id'):
+            with self.subTest(column=column):
+                self.verify('production', True,
+                    f'REVOKE SELECT ({column}) ON structs.production_slot FROM structs_webapp;', False)
+        for privilege in ('SELECT', 'SELECT (challenge)', 'UPDATE (progress)'):
+            for grantee in ('structs_webapp', 'PUBLIC'):
+                with self.subTest(privilege=privilege, grantee=grantee):
+                    self.verify('production', True,
+                        f'GRANT {privilege} ON structs.production_slot TO {grantee};', False)
 
     def test_restricted_role_cannot_inherit_write_access(self):
         self.verify('address-permission', False,
