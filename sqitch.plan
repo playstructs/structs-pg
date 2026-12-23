@@ -354,3 +354,4 @@ v024-device-consent [v024-reactor-readiness table-player-address-20261030-activa
 v024-webapp-reads [v024-device-consent v024-work] 2026-12-23T19:33:00Z Abstrct <josh@slow.ninja> # Read effective power, struct status and production slot bindings in the webapp
 v024-indexer-activity [v024-webapp-reads table-planet table-stat] 2026-12-23T19:55:00Z Abstrct <josh@slow.ninja> # Let the indexer reserve planet activity sequences and append struct health and status
 v024-indexer-runtime [v024-indexer-activity] 2026-12-23T21:02:00Z Abstrct <josh@slow.ninja> # Complete restricted sync-state grants for ingestion, projections and verification
+v024-webapp-planet-attributes [v024-indexer-runtime v024-work] 2026-12-23T21:43:41Z Abstrct <josh@slow.ninja> # Let the webapp read effective planet attributes across daily resets
