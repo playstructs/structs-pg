@@ -387,6 +387,11 @@ BEGIN
         IF _candidate.priority<2 THEN
             _next_time:=coalesce(_cursor.last_time,'-infinity');
             _next_id:=coalesce(_cursor.last_id,0);
+        ELSIF _candidate.priority=2 THEN
+            -- Resume after the claimed row, even partway through a page.
+            -- The claim changed _tx.updated_at, so keep the original sort key.
+            _next_time:=_candidate.updated_at;
+            _next_id:=_candidate.id;
         END IF;
         _prefer_join:=_tx.command<>'guild-membership-join-proxy';
         EXIT;

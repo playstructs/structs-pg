@@ -4,7 +4,9 @@ SELECT 'structs.struct_lifecycle_sale_idx'::regclass;
 DO $$
 DECLARE src text;
 BEGIN
-    IF NOT has_function_privilege('structs_indexer','structs.activity_struct_owner(varchar)','EXECUTE')
+    IF NOT has_table_privilege('structs_indexer','structs.planet_activity','SELECT')
+       OR NOT has_table_privilege('structs_indexer','structs.planet_activity','INSERT')
+       OR NOT has_function_privilege('structs_indexer','structs.activity_struct_owner(varchar)','EXECUTE')
        OR pg_get_functiondef('structs.planet_activity_attribute()'::regprocedure)
            NOT LIKE '%structs.activity_struct_owner(NEW.detail%'
        OR regexp_count(pg_get_functiondef(

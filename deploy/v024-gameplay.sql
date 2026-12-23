@@ -20,6 +20,9 @@ LANGUAGE sql STABLE STRICT PARALLEL SAFE AS $$
     ))
 $$;
 GRANT EXECUTE ON FUNCTION structs.activity_struct_owner(varchar) TO structs_indexer;
+-- COPY writes the parent activity rows. Attribution backfill and
+-- reconciliation read them with the writer's privileges in both eras.
+GRANT SELECT, INSERT ON structs.planet_activity TO structs_indexer;
 
 -- Keep trigger identity, grants, all other categories and the fast path.
 -- The generic function also serves backfill and reconciliation.

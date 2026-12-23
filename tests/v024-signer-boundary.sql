@@ -212,28 +212,54 @@ BEGIN
 END $$;
 ROLLBACK TO paging;
 
-SAVEPOINT rotation;
-DELETE FROM signer.tx WHERE requested_player_id IN ('1-990940','1-990941');
-DO $$
+-- Each complete page of blocked work costs one poll. After the first
+-- successful claim, the next four must not rescan those pages.
+CREATE FUNCTION pg_temp.check_rotation(blocked integer,empty_pages integer)
+RETURNS void LANGUAGE plpgsql AS $$
+DECLARE inv uuid:=(SELECT inventory FROM pending); t jsonb; previous_id integer:=0;
 BEGIN
-    FOR i IN 1..48 LOOP
+    DELETE FROM signer.tx WHERE requested_player_id IN ('1-990940','1-990941');
+    FOR i IN 1..blocked LOOP
         PERFORM signer.tx_player_update_name('1-990940','Other inventory');
     END LOOP;
-    PERFORM signer.tx_player_update_name('1-990941','Next page');
-END $$;
-SET LOCAL ROLE structs_tsa;
-DO $$
-DECLARE inv uuid:=(SELECT inventory FROM pending);
-BEGIN
-    FOR i IN 1..2 LOOP
+    FOR i IN 1..5 LOOP
+        PERFORM signer.tx_player_update_name('1-990941','Next page');
+    END LOOP;
+    -- Give the pending rows a tied timestamp older than the claim updates.
+    UPDATE signer.tx SET updated_at=now()-interval '1 minute'
+        WHERE requested_player_id IN ('1-990940','1-990941');
+    SET LOCAL ROLE structs_tsa;
+    FOR i IN 1..empty_pages LOOP
         IF signer.claim_transaction_v022(inv,false) IS NOT NULL THEN
-            RAISE EXCEPTION 'claimed past a bounded page';
+            RAISE EXCEPTION 'claimed past a bounded page at poll % with % blocked',i,blocked;
         END IF;
     END LOOP;
-    IF signer.claim_transaction_v022(inv,false)#>>'{transaction,requested_player_id}' IS DISTINCT FROM '1-990941' THEN
-        RAISE EXCEPTION 'failed to advance beyond two blocked pages';
+    FOR i IN 1..5 LOOP
+        t:=signer.claim_transaction_v022(inv,false)->'transaction';
+        IF t->>'requested_player_id' IS DISTINCT FROM '1-990941' OR (t->>'id')::integer<=previous_id THEN
+            RAISE EXCEPTION 'lost queue position on claim % with % blocked',i,blocked;
+        END IF;
+        previous_id:=(t->>'id')::integer;
+        PERFORM signer.abort_unsent_transaction_v022(previous_id,(t->>'claim_token')::uuid,'fixture');
+    END LOOP;
+    -- Reaching the end must still wrap to earlier work once it becomes eligible.
+    IF signer.claim_transaction_v022(inv,false) IS NOT NULL THEN
+        RAISE EXCEPTION 'claimed work from another inventory';
     END IF;
+    PERFORM signer.sync_local_keys_v022(inv,'[{"name":"other","address":"queuekeya"}]');
+    PERFORM signer.reconcile_local_key_v022(inv,'queuekeya','structstestnet-111',4796000,4796000,
+        '1-990940',33554431,FALSE);
+    IF signer.claim_transaction_v022(inv,false)#>>'{transaction,requested_player_id}' IS DISTINCT FROM '1-990940' THEN
+        RAISE EXCEPTION 'failed to revisit earlier requests after queue wrap';
+    END IF;
+    RESET ROLE;
 END $$;
+SAVEPOINT rotation;
+SELECT pg_temp.check_rotation(30,1);
+ROLLBACK TO rotation;
+SELECT pg_temp.check_rotation(120,5);
+ROLLBACK TO rotation;
+SELECT pg_temp.check_rotation(240,10);
 ROLLBACK TO rotation;
 
 SET LOCAL ROLE structs_tsa;

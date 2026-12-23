@@ -187,6 +187,13 @@ BEGIN
     PERFORM pg_temp.depot_allowed(false,'non-admin key cannot eject','queuerestricted');
     PERFORM signer.tx_substation_fleet_depot_connect('1-990940','12-990941','4-990940');
     PERFORM pg_temp.depot_allowed(true,'station move');
+    INSERT INTO structs.grid(id,object_id,attribute_type,val) VALUES
+        ('5-4-990940','4-990940','power',18446744073709551615),
+        ('7-4-990940','4-990940','connectionCount',18446744073709551614);
+    PERFORM pg_temp.depot_allowed(true,'last available connection at maximum power');
+    UPDATE structs.grid SET val=18446744073709551615 WHERE id='7-4-990940';
+    PERFORM pg_temp.depot_allowed(false,'connection count overflow');
+    DELETE FROM structs.grid WHERE id IN ('5-4-990940','7-4-990940');
     UPDATE structs.substation SET deletion_pending=true WHERE id='4-990940';
     PERFORM pg_temp.depot_allowed(false,'closing destination');
     UPDATE structs.substation SET deletion_pending=false WHERE id='4-990940';

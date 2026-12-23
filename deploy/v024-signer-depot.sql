@@ -355,7 +355,7 @@ BEGIN
         IF cmd='substation-fleet-depot-connect' THEN
             RETURN seller.substation_id IS DISTINCT FROM other
                AND EXISTS (SELECT FROM structs.substation WHERE id=other AND deletion_pending IS FALSE)
-               AND NOT EXISTS (SELECT FROM structs.grid WHERE id='5-'||other AND val>=18446744073709551615)
+               AND NOT EXISTS (SELECT FROM structs.grid WHERE id='7-'||other AND val>=18446744073709551615)
                AND (p_address IS NULL OR (signer.permission_check(p_address,obj,1024)
                                           AND signer.station_connection_check(p_address,other)));
         END IF;
